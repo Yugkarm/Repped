@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>REPPED — BAMS Study Tracker</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#000;--surface:#111;--surface2:#1a1a1a;--accent:#ccff00;--accent-dim:#88aa00;--text:#fff;--text2:#999;--radius:12px;--font:'Inter',system-ui,sans-serif}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100dvh;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+button{font-family:var(--font);cursor:pointer;border:none;outline:none}
+input{font-family:var(--font);outline:none}
+
+/* Auth Screen */
+.auth-screen{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+.auth-logo{width:80px;height:80px;margin-bottom:16px;border-radius:20px}
+.auth-title{font-size:32px;font-weight:900;letter-spacing:2px;color:var(--accent);margin-bottom:4px}
+.auth-sub{color:var(--text2);font-size:14px;margin-bottom:32px}
+.auth-form{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+.auth-input{background:var(--surface);border:1px solid #333;border-radius:var(--radius);padding:14px 16px;color:var(--text);font-size:15px;transition:border-color .2s}
+.auth-input:focus{border-color:var(--accent)}
+.auth-input::placeholder{color:#555}
+.auth-btn{background:var(--accent);color:#000;font-weight:700;font-size:15px;padding:14px;border-radius:var(--radius);transition:opacity .2s}
+.auth-btn:hover{opacity:.9}
+.auth-btn:disabled{opacity:.5}
+.auth-toggle{color:var(--text2);font-size:13px;margin-top:8px}
+.auth-toggle span{color:var(--accent);cursor:pointer;text-decoration:underline}
+.auth-msg{font-size:13px;padding:10px;border-radius:8px;margin-top:4px}
+.auth-msg.error{background:#331111;color:#ff6666}
+.auth-msg.success{background:#113311;color:#66ff66}
+
+/* Confirm screen */
+.confirm-screen{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+.confirm-icon{font-size:64px;margin-bottom:16px}
+.confirm-title{font-size:22px;font-weight:700;margin-bottom:8px}
+.confirm-text{color:var(--text2);font-size:14px;max-width:320px;line-height:1.6;margin-bottom:24px}
+.confirm-btn{background:var(--surface);color:var(--text);font-weight:600;font-size:14px;padding:12px 24px;border-radius:var(--radius);border:1px solid #333}
+
+/* App shell */
+.app{display:none;flex-direction:column;min-height:100dvh}
+.app.active{display:flex}
+.header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;background:var(--surface);border-bottom:1px solid #222;position:sticky;top:0;z-index:100}
+.header-left{display:flex;align-items:center;gap:10px}
+.header-logo{width:32px;height:32px;border-radius:8px}
+.header-title{font-size:18px;font-weight:800;letter-spacing:1px;color:var(--accent)}
+.header-user{font-size:13px;color:var(--text2);cursor:pointer;padding:6px 12px;background:var(--surface2);border-radius:8px}
+.main{flex:1;padding:16px 20px 100px}
+
+/* Tabs */
+.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--surface);border-top:1px solid #222;padding:8px 0;padding-bottom:max(8px,env(safe-area-inset-bottom));z-index:100}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;color:var(--text2);font-size:10px;font-weight:600;background:none;transition:color .2s}
+.tab.active{color:var(--accent)}
+.tab svg{width:22px;height:22px}
+
+/* Dashboard */
+.section-title{font-size:20px;font-weight:800;margin-bottom:16px}
+.stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:24px}
+.stat-card{background:var(--surface);border-radius:var(--radius);padding:16px;text-align:center}
+.stat-value{font-size:28px;font-weight:900;color:var(--accent)}
+.stat-label{font-size:11px;color:var(--text2);margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
+.chart-card{background:var(--surface);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.chart-title{font-size:14px;font-weight:700;margin-bottom:12px}
+
+/* Subjects */
+.subject-card{background:var(--surface);border-radius:var(--radius);margin-bottom:12px;overflow:hidden}
+.subject-header{display:flex;align-items:center;justify-content:space-between;padding:16px;cursor:pointer}
+.subject-name{font-size:16px;font-weight:700}
+.subject-progress{font-size:12px;color:var(--accent);font-weight:600}
+.subject-bar{height:3px;background:#222;margin:0 16px 16px}
+.subject-bar-fill{height:100%;background:var(--accent);border-radius:2px;transition:width .3s}
+.topics-list{padding:0 16px 16px;display:none}
+.topics-list.open{display:block}
+.topic-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #1a1a1a}
+.topic-row:last-child{border:none}
+.topic-name{font-size:13px;flex:1;margin-right:12px}
+.topic-status{padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;user-select:none;white-space:nowrap;transition:all .15s}
+.status-0{background:#222;color:#666}
+.status-1{background:#332d00;color:#ffaa00}
+.status-2{background:#1a3300;color:#88cc00}
+.status-3{background:#224400;color:#aadd00}
+.status-4{background:#335500;color:#ccff00}
+
+/* Timer */
+.timer-display{text-align:center;margin:40px 0}
+.timer-time{font-size:72px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--accent)}
+.timer-subject-label{font-size:14px;color:var(--text2);margin-top:8px}
+.timer-controls{display:flex;gap:12px;justify-content:center;margin:24px 0}
+.timer-btn{padding:14px 32px;border-radius:var(--radius);font-weight:700;font-size:15px}
+.timer-btn.primary{background:var(--accent);color:#000}
+.timer-btn.secondary{background:var(--surface);color:var(--text);border:1px solid #333}
+.timer-select{background:var(--surface);border:1px solid #333;border-radius:var(--radius);padding:12px 16px;color:var(--text);font-size:14px;width:100%;max-width:300px;margin:0 auto 20px;display:block}
+
+/* Settings */
+.settings-section{background:var(--surface);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.settings-label{font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.settings-value{font-size:15px;font-weight:600}
+.logout-btn{background:#331111;color:#ff6666;font-weight:700;font-size:14px;padding:14px;border-radius:var(--radius);width:100%;margin-top:20px}
+</style>
+</head>
+<body>
+
+<!-- AUTH SCREEN -->
+<div id="authScreen" class="auth-screen">
+  <img src="/icon-192.png" class="auth-logo" alt="REPPED">
+  <h1 class="auth-title">REPPED</h1>
+  <p class="auth-sub">BAMS 1st Prof Study Tracker</p>
+  <form class="auth-form" id="authForm" onsubmit="return false">
+    <input class="auth-input" id="authName" type="text" placeholder="Display name" autocomplete="name">
+    <input class="auth-input" id="authEmail" type="email" placeholder="Email" required autocomplete="email">
+    <input class="auth-input" id="authPass" type="password" placeholder="Password (min 6 chars)" required minlength="6" autocomplete="current-password">
+    <button class="auth-btn" id="authBtn" type="submit">Sign Up</button>
+    <p class="auth-toggle" id="authToggle">Already have an account? <span onclick="toggleAuth()">Log in</span></p>
+    <div class="auth-msg" id="authMsg" style="display:none"></div>
+  </form>
+</div>
+
+<!-- EMAIL CONFIRM SCREEN -->
+<div id="confirmScreen" class="confirm-screen" style="display:none">
+  <div class="confirm-icon">📧</div>
+  <h2 class="confirm-title">Check Your Email</h2>
+  <p class="confirm-text">We sent a confirmation link to <strong id="confirmEmail"></strong>. Click the link to activate your account, then come back here.</p>
+  <button class="confirm-btn" onclick="location.reload()">I've Confirmed — Refresh</button>
+</div>
+
+<!-- APP -->
+<div id="app" class="app">
+  <header class="header">
+    <div class="header-left">
+      <img src="/icon-192.png" class="header-logo" alt="">
+      <span class="header-title">REPPED</span>
+    </div>
+    <span class="header-user" id="headerUser" onclick="switchTab('settings')">...</span>
+  </header>
+
+  <main class="main" id="mainContent"></main>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="dashboard" onclick="switchTab('dashboard')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Dashboard
+    </button>
+    <button class="tab" data-tab="subjects" onclick="switchTab('subjects')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+      Subjects
+    </button>
+    <button class="tab" data-tab="timer" onclick="switchTab('timer')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      Timer
+    </button>
+    <button class="tab" data-tab="settings" onclick="switchTab('settings')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      Settings
+    </button>
+  </nav>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// SUPABASE CONFIG
+// ═══════════════════════════════════════════
+const SUPABASE_URL = 'https://twmbmnxqgadkochabjuk.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR3bWJtbnhxZ2Fka29jaGFianVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMjUxNDgsImV4cCI6MjExMTcwMTE0OH0._dTWuAOmAEkZuuJxqhnYQ_9VZ4FsslS7HiCcT85w9g8';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ═══════════════════════════════════════════
+// BAMS 1ST PROF CURRICULUM
+// ═══════════════════════════════════════════
+const SUBJECTS = {
+  'Padartha Vigyan': [
+    'Padarth (Dravya, Guna, Karma)', 'Shadpadarth', 'Dravya Vigyan',
+    'Guna Vigyan', 'Samanya-Vishesha', 'Samavaya & Abhava',
+    'Karana-Karya Siddhant', 'Pramana Vigyan', 'Tantra Yukti',
+    'Ayurveda Itihas', 'Darshana (Nyaya, Vaisheshika, Sankhya, Yoga)'
+  ],
+  'Kriya Sharir': [
+    'Dosha Vigyan (Vata, Pitta, Kapha)', 'Dhatu Vigyan (Sapta Dhatu)',
+    'Mala Vigyan', 'Agni & Koshthagni', 'Srotas Vigyan',
+    'Oja Vigyan', 'Manas Sharir', 'Nidra & Swapna',
+    'Prakriti Vigyan', 'Ahara Pachan (Digestion)', 'Vaya & Bala'
+  ],
+  'Rachana Sharir': [
+    'Asthi Vigyan (Osteology)', 'Sandhi Vigyan (Arthrology)',
+    'Peshi Vigyan (Myology)', 'Marma Vigyan',
+    'Sira-Dhamani-Srotas', 'Koshthanga (Abdominal organs)',
+    'Hridaya & Phupphusa', 'Mastishka (Brain & CNS)',
+    'Pratyanga & Pratyanganam', 'Garbha Sharir (Embryology)',
+    'Twak & Indriya (Skin & Senses)'
+  ],
+  'Maulik Siddhant': [
+    'Ayurveda Parichaya', 'Ayu & Sharir Rachana',
+    'Tridosha Siddhant', 'Panchamahabhuta Siddhant',
+    'Loka-Purusha Samya', 'Chikitsa Sutra (Treatment principles)',
+    'Swasthya & Vyadhi', 'Nidana Panchaka',
+    'Shat Kriyakala', 'Ashtanga Ayurveda', 'Upakrama (Therapeutic approaches)'
+  ],
+  'Sanskrit': [
+    'Sandhi', 'Subanta Prakarana', 'Tiganta Prakarana',
+    'Samasa', 'Kridanta', 'Taddhita',
+    'Charaka Sutra Sthana (selected)', 'Sushruta Sutra Sthana (selected)',
+    'Vagbhata Sutra Sthana (selected)', 'Laukik Sanskrit Gadya-Padya'
+  ]
+};
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let currentUser = null;
+let userProfile = null;
+let topicData = {};  // { "Subject::Topic": status }
+let studySessions = [];
+let currentTab = 'dashboard';
+let timerInterval = null;
+let timerSeconds = 0;
+let timerRunning = false;
+let timerSubject = '';
+let openSubjects = {};
+
+// ═══════════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════════
+let isSignUp = true;
+
+function toggleAuth() {
+  isSignUp = !isSignUp;
+  document.getElementById('authBtn').textContent = isSignUp ? 'Sign Up' : 'Log In';
+  document.getElementById('authName').style.display = isSignUp ? '' : 'none';
+  document.getElementById('authToggle').innerHTML = isSignUp
+    ? 'Already have an account? <span onclick="toggleAuth()">Log in</span>'
+    : 'New here? <span onclick="toggleAuth()">Sign up</span>';
+  hideMsg();
+}
+
+function showMsg(msg, type) {
+  const el = document.getElementById('authMsg');
+  el.style.display = 'block';
+  el.className = 'auth-msg ' + type;
+  el.textContent = msg;
+}
+function hideMsg() { document.getElementById('authMsg').style.display = 'none'; }
+
+document.getElementById('authForm').addEventListener('submit', async () => {
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPass').value;
+  const name = document.getElementById('authName').value.trim();
+  const btn = document.getElementById('authBtn');
+  btn.disabled = true;
+  hideMsg();
+
+  try {
+    if (isSignUp) {
+      const { data, error } = await sb.auth.signUp({
+        email, password: pass,
+        options: { data: { display_name: name || email.split('@')[0] } }
+      });
+      if (error) throw error;
+      // If email confirm is on, user gets session=null
+      if (!data.session) {
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('confirmScreen').style.display = 'flex';
+        document.getElementById('confirmEmail').textContent = email;
+        return;
+      }
+      await initApp(data.session);
+    } else {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+      if (error) throw error;
+      await initApp(data.session);
+    }
+  } catch (e) {
+    showMsg(e.message || 'Something went wrong', 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+async function initApp(session) {
+  currentUser = session.user;
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('confirmScreen').style.display = 'none';
+  document.getElementById('app').classList.add('active');
+
+  // Load profile
+  const { data: prof } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
+  userProfile = prof;
+  document.getElementById('headerUser').textContent = prof?.display_name || currentUser.email.split('@')[0];
+
+  // Load topic progress
+  const { data: topics } = await sb.from('topic_progress').select('*').eq('user_id', currentUser.id);
+  topicData = {};
+  (topics || []).forEach(t => { topicData[t.topic_id] = t.status; });
+
+  // Load study sessions (last 30 days)
+  const thirtyAgo = new Date(Date.now() - 30*86400000).toISOString().slice(0,10);
+  const { data: sessions } = await sb.from('study_sessions')
+    .select('*').eq('user_id', currentUser.id)
+    .gte('session_date', thirtyAgo).order('session_date', { ascending: true });
+  studySessions = sessions || [];
+
+  renderTab();
+}
+
+// Check existing session on load
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) await initApp(session);
+})();
+
+// Listen for auth changes (email confirm redirect)
+sb.auth.onAuthStateChange(async (event, session) => {
+  if (event === 'SIGNED_IN' && session && !currentUser) {
+    await initApp(session);
+  }
+});
+
+// ═══════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  renderTab();
+}
+
+function renderTab() {
+  const main = document.getElementById('mainContent');
+  switch(currentTab) {
+    case 'dashboard': main.innerHTML = renderDashboard(); initCharts(); break;
+    case 'subjects': main.innerHTML = renderSubjects(); break;
+    case 'timer': main.innerHTML = renderTimer(); break;
+    case 'settings': main.innerHTML = renderSettings(); break;
+  }
+}
+
+// ═══════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════
+function getStats() {
+  let total = 0, done = 0, inProgress = 0;
+  for (const subj of Object.keys(SUBJECTS)) {
+    for (const topic of SUBJECTS[subj]) {
+      total++;
+      const key = subj + '::' + topic;
+      const s = topicData[key] || 0;
+      if (s >= 2) done++;
+      else if (s === 1) inProgress++;
+    }
+  }
+  const totalMinutes = studySessions.reduce((a, s) => a + (s.duration || 0), 0);
+  return { total, done, inProgress, pct: total ? Math.round(done/total*100) : 0, totalMinutes };
+}
+
+function renderDashboard() {
+  const s = getStats();
+  const hours = Math.floor(s.totalMinutes / 60);
+  const mins = s.totalMinutes % 60;
+  return `
+    <h2 class="section-title">Dashboard</h2>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-value">${s.pct}%</div><div class="stat-label">Complete</div></div>
+      <div class="stat-card"><div class="stat-value">${s.done}/${s.total}</div><div class="stat-label">Topics Done</div></div>
+      <div class="stat-card"><div class="stat-value">${s.inProgress}</div><div class="stat-label">In Progress</div></div>
+      <div class="stat-card"><div class="stat-value">${hours}h ${mins}m</div><div class="stat-label">Study Time</div></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Subject Progress</div>
+      <canvas id="chartSubjects" height="200"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Study Time (Last 7 Days)</div>
+      <canvas id="chartTime" height="180"></canvas>
+    </div>
+  `;
+}
+
+function initCharts() {
+  // Subject progress bar chart
+  const labels = Object.keys(SUBJECTS);
+  const data = labels.map(subj => {
+    const topics = SUBJECTS[subj];
+    const done = topics.filter(t => (topicData[subj+'::'+t] || 0) >= 2).length;
+    return Math.round(done / topics.length * 100);
+  });
+
+  const ctx1 = document.getElementById('chartSubjects');
+  if (ctx1) new Chart(ctx1, {
+    type: 'bar',
+    data: {
+      labels: labels.map(l => l.length > 12 ? l.slice(0,12)+'…' : l),
+      datasets: [{ data, backgroundColor: '#ccff00', borderRadius: 6, barPercentage: 0.6 }]
+    },
+    options: {
+      responsive: true, plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, max: 100, ticks: { color: '#666', callback: v => v+'%' }, grid: { color: '#1a1a1a' } },
+        x: { ticks: { color: '#999', font: { size: 10 } }, grid: { display: false } }
+      }
+    }
+  });
+
+  // Study time chart (last 7 days)
+  const today = new Date();
+  const days = [];
+  const dayMins = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const key = d.toISOString().slice(0,10);
+    days.push(d.toLocaleDateString('en', { weekday: 'short' }));
+    const total = studySessions.filter(s => s.session_date === key).reduce((a, s) => a + (s.duration || 0), 0);
+    dayMins.push(total);
+  }
+
+  const ctx2 = document.getElementById('chartTime');
+  if (ctx2) new Chart(ctx2, {
+    type: 'line',
+    data: {
+      labels: days,
+      datasets: [{
+        data: dayMins, borderColor: '#ccff00', backgroundColor: 'rgba(204,255,0,0.1)',
+        fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#ccff00'
+      }]
+    },
+    options: {
+      responsive: true, plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { color: '#666', callback: v => v+'m' }, grid: { color: '#1a1a1a' } },
+        x: { ticks: { color: '#999' }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════
+// SUBJECTS & TOPICS
+// ═══════════════════════════════════════════
+const STATUS_LABELS = ['Not Started', 'In Progress', 'Done ×1', 'Done ×2', 'Done ×3'];
+
+function renderSubjects() {
+  return `<h2 class="section-title">Subjects</h2>` +
+    Object.keys(SUBJECTS).map(subj => {
+      const topics = SUBJECTS[subj];
+      const done = topics.filter(t => (topicData[subj+'::'+t] || 0) >= 2).length;
+      const pct = Math.round(done / topics.length * 100);
+      const isOpen = openSubjects[subj];
+      return `
+        <div class="subject-card">
+          <div class="subject-header" onclick="toggleSubject('${subj}')">
+            <span class="subject-name">${subj}</span>
+            <span class="subject-progress">${done}/${topics.length} · ${pct}%</span>
+          </div>
+          <div class="subject-bar"><div class="subject-bar-fill" style="width:${pct}%"></div></div>
+          <div class="topics-list ${isOpen ? 'open' : ''}" id="topics-${subj.replace(/\s/g,'-')}">
+            ${topics.map(t => {
+              const key = subj+'::'+t;
+              const s = topicData[key] || 0;
+              return `<div class="topic-row">
+                <span class="topic-name">${t}</span>
+                <span class="topic-status status-${s}" onclick="cycleStatus('${key}')">${STATUS_LABELS[s]}</span>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+    }).join('');
+}
+
+function toggleSubject(subj) {
+  openSubjects[subj] = !openSubjects[subj];
+  const el = document.getElementById('topics-' + subj.replace(/\s/g,'-'));
+  if (el) el.classList.toggle('open');
+}
+
+async function cycleStatus(key) {
+  const current = topicData[key] || 0;
+  const next = (current + 1) % 5;
+  topicData[key] = next;
+
+  // Optimistic UI update
+  renderTab();
+
+  // Save to Supabase
+  const { error } = await sb.from('topic_progress').upsert({
+    user_id: currentUser.id,
+    topic_id: key,
+    status: next,
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'user_id,topic_id' });
+
+  if (error) console.error('Save error:', error);
+}
+
+// ═══════════════════════════════════════════
+// TIMER
+// ═══════════════════════════════════════════
+function renderTimer() {
+  const h = String(Math.floor(timerSeconds / 3600)).padStart(2,'0');
+  const m = String(Math.floor((timerSeconds % 3600) / 60)).padStart(2,'0');
+  const s = String(timerSeconds % 60).padStart(2,'0');
+  const subjects = Object.keys(SUBJECTS);
+  return `
+    <h2 class="section-title">Study Timer</h2>
+    <select class="timer-select" id="timerSubject" ${timerRunning ? 'disabled' : ''} onchange="timerSubject=this.value">
+      <option value="">Select subject…</option>
+      ${subjects.map(s => `<option value="${s}" ${timerSubject===s?'selected':''}>${s}</option>`).join('')}
+    </select>
+    <div class="timer-display">
+      <div class="timer-time">${h}:${m}:${s}</div>
+      ${timerSubject ? `<div class="timer-subject-label">${timerSubject}</div>` : ''}
+    </div>
+    <div class="timer-controls">
+      ${timerRunning
+        ? `<button class="timer-btn secondary" onclick="pauseTimer()">Pause</button>
+           <button class="timer-btn secondary" onclick="stopTimer()">Stop & Save</button>`
+        : `<button class="timer-btn primary" onclick="startTimer()">Start</button>
+           ${timerSeconds > 0 ? `<button class="timer-btn secondary" onclick="stopTimer()">Save</button>
+           <button class="timer-btn secondary" onclick="resetTimer()">Reset</button>` : ''}`
+      }
+    </div>
+  `;
+}
+
+function startTimer() {
+  const sel = document.getElementById('timerSubject');
+  if (sel && sel.value) timerSubject = sel.value;
+  if (!timerSubject) { alert('Pick a subject first'); return; }
+  timerRunning = true;
+  timerInterval = setInterval(() => { timerSeconds++; renderTab(); }, 1000);
+  renderTab();
+}
+
+function pauseTimer() {
+  timerRunning = false;
+  clearInterval(timerInterval);
+  renderTab();
+}
+
+async function stopTimer() {
+  pauseTimer();
+  if (timerSeconds < 60) { resetTimer(); return; } // ignore < 1 min
+  const minutes = Math.round(timerSeconds / 60);
+  await sb.from('study_sessions').insert({
+    user_id: currentUser.id,
+    subject: timerSubject,
+    duration: minutes,
+    session_date: new Date().toISOString().slice(0,10)
+  });
+  // Refresh sessions
+  const thirtyAgo = new Date(Date.now() - 30*86400000).toISOString().slice(0,10);
+  const { data } = await sb.from('study_sessions')
+    .select('*').eq('user_id', currentUser.id)
+    .gte('session_date', thirtyAgo).order('session_date', { ascending: true });
+  studySessions = data || [];
+  resetTimer();
+}
+
+function resetTimer() {
+  timerSeconds = 0;
+  timerSubject = '';
+  timerRunning = false;
+  clearInterval(timerInterval);
+  renderTab();
+}
+
+// ═══════════════════════════════════════════
+// SETTINGS
+// ═══════════════════════════════════════════
+function renderSettings() {
+  return `
+    <h2 class="section-title">Settings</h2>
+    <div class="settings-section">
+      <div class="settings-label">Display Name</div>
+      <div class="settings-value">${userProfile?.display_name || '—'}</div>
+    </div>
+    <div class="settings-section">
+      <div class="settings-label">Email</div>
+      <div class="settings-value">${currentUser?.email || '—'}</div>
+    </div>
+    <div class="settings-section">
+      <div class="settings-label">Account Created</div>
+      <div class="settings-value">${userProfile?.created_at ? new Date(userProfile.created_at).toLocaleDateString() : '—'}</div>
+    </div>
+    <button class="logout-btn" onclick="logout()">Log Out</button>
+  `;
+}
+
+async function logout() {
+  await sb.auth.signOut();
+  currentUser = null;
+  userProfile = null;
+  topicData = {};
+  studySessions = [];
+  document.getElementById('app').classList.remove('active');
+  document.getElementById('authScreen').style.display = 'flex';
+}
+
+// ═══════════════════════════════════════════
+// PWA
+// ═══════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
